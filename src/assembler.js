@@ -41,10 +41,4 @@ function parseCsv(source) {
   return program;
 }
 
-function formatFields({ op, args }) {
-  const values = [op.code, ...args];
-  const pairs = values.map((value, i) => `${fields[i]}=${value}`);
-  return `(${pairs.join(', ')})`;
-}
-
-module.exports = { parseCsv, formatFields };
+module.exports = { parseCsv };

@@ -4,18 +4,36 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { parseCsv, formatFields } = require('../src/assembler');
+const { parseCsv } = require('../src/assembler');
+const { encode } = require('../src/isa');
 
 const source = readFileSync(join(__dirname, '../examples/spec.csv'), 'utf8');
 const expectedFields = [
-  '(A=13, B=5, C=671)',
-  '(A=28, B=4, C=7, D=766)',
-  '(A=22, B=572, C=0, D=2)',
-  '(A=31, B=2, C=625, D=162)',
+  [13, 5, 671], [28, 4, 7, 766], [22, 572, 0, 2], [31, 2, 625, 162],
 ];
 
 test('поля четырёх команд из методички', () => {
-  assert.deepEqual(parseCsv(source).map(formatFields), expectedFields);
+  const values = parseCsv(source).map(({ op, args }) => [op.code, ...args]);
+  assert.deepEqual(values, expectedFields);
+});
+
+test('четыре эталонные последовательности байтов', () => {
+  const chunks = parseCsv(source).map(encode);
+  assert.deepEqual(chunks.map((bytes) => bytes.toString('hex')), [
+    'ad9f020000', '9cf71700', '96478000', '5f711205',
+  ]);
+  assert.equal(Buffer.concat(chunks).length, 17);
+});
+
+test('старшие биты каждого формата', () => {
+  const max = [
+    'LOADI,7,33554431', 'LOAD,7,7,16383',
+    'STORE,16383,7,7', 'ROR,7,2047,2047',
+  ];
+  const chunks = parseCsv(max.join('\n')).map(encode);
+  assert.deepEqual(chunks.map((bytes) => bytes.toString('hex')), [
+    'edffffff01', 'fcffff01', 'f6ffff01', 'ffffff3f',
+  ]);
 });
 
 test('кавычки CSV, пробелы, BOM и переносы Windows', () => {
