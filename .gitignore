@@ -1,0 +1,4 @@
+*.bin
+/dump*.json
+/node_modules/
+/.vscode/
