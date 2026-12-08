@@ -4,6 +4,7 @@ const { decode } = require('./isa');
 
 const wordBytes = 4;
 const byteBits = 8;
+const wordBits = wordBytes * byteBits;
 const byteMask = 2 ** byteBits - 1;
 const registerCount = 8;
 
@@ -40,6 +41,12 @@ class Memory {
   }
 }
 
+function rotateRight(value, count) {
+  const shift = count % wordBits;
+  const carry = (wordBits - shift) % wordBits;
+  return ((value >>> shift) | (value << carry)) >>> 0;
+}
+
 function executeCommand({ op, args }, registers, memory) {
   const [b, c, d] = args;
   switch (op.name) {
@@ -51,6 +58,9 @@ function executeCommand({ op, args }, registers, memory) {
       break;
     case 'STORE':
       memory.write(registers[d] + b, registers[c]);
+      break;
+    case 'ROR':
+      memory.write(d, rotateRight(registers[b], memory.read(c)));
       break;
     default:
       throw new Error(`Нет обработчика ${op.name}`);

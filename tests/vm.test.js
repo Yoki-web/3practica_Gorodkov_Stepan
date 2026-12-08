@@ -70,3 +70,25 @@ test('неизвестный код и обрыв каждой команды', 
     assert.throws(() => execute(short), /Байт 5: неполная команда/u);
   }
 });
+
+test('переход младшего бита в старший и повторный сдвиг', () => {
+  const memory = example('rotate.csv');
+  assert.equal(memory.read(100), 0x80000000);
+  assert.equal(memory.read(101), 0x40000000);
+  assert.equal(memory.read(110), 1);
+});
+
+test('сдвиг на 0, 31, 32 и более разрядности слова', () => {
+  const cases = [[0, 1], [31, 2], [32, 1], [33, 0x80000000], [64, 1]];
+  for (const [count, expected] of cases) {
+    const source = `LOADI,0,1\nLOADI,1,${count}\nLOADI,2,110\n` +
+      'STORE,0,1,2\nROR,0,110,100';
+    assert.equal(run(source).read(100), expected);
+  }
+});
+
+test('адрес счётчика сдвига совпадает с адресом результата', () => {
+  const source = 'LOADI,0,3\nLOADI,1,1\nLOADI,2,110\nSTORE,0,1,2\n' +
+    'ROR,0,110,110';
+  assert.equal(run(source).read(110), 0x80000001);
+});
