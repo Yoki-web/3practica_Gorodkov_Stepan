@@ -79,3 +79,41 @@ test('ошибочные диапазон и двоичный файл сохр�
     assert.equal(readFileSync(dump, 'utf8'), 'previous');
   }
 });
+
+const vectors = [
+  {
+    file: 'vector1.csv',
+    counts: Array(10).fill(1),
+    expected: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  },
+  {
+    file: 'vector2.csv',
+    counts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    expected: Array(10).fill(2147483648),
+  },
+  {
+    file: 'vector3.csv',
+    counts: [0, 32, 33, 31, 4, 8, 10, 0, 64, 24],
+    expected: [
+      0, 1, 2147483649, 30, 4026531855, 1, 4194305, 4095, 65535, 4294967041,
+    ],
+  },
+];
+
+for (const { file, counts, expected } of vectors) {
+  test('два вектора и запись результата в первый: ' + file, (t) => {
+    const dir = tempDir(t);
+    const bin = join(dir, 'vectors.bin');
+    const dump = join(dir, 'dump.json');
+    const asm = cli('asm', join(root, 'examples', file), bin);
+    assert.equal(asm.status, 0, asm.stderr);
+    const vm = cli('run', bin, dump, '100', '119');
+    assert.equal(vm.status, 0, vm.stderr);
+    const result = JSON.parse(readFileSync(dump, 'utf8'));
+    assert.equal(Object.keys(result).length, 20);
+    for (const [i, value] of expected.entries()) {
+      assert.equal(result[100 + i], value);
+      assert.equal(result[110 + i], counts[i]);
+    }
+  });
+}
