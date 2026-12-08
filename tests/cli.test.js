@@ -52,3 +52,30 @@ test('ошибка в CSV сохраняет предыдущий результ
   assert.match(result.stderr, /Строка 2/u);
   assert.equal(readFileSync(output, 'utf8'), 'previous');
 });
+
+test('двоичный файл и JSON проходят через оба CLI', (t) => {
+  const dir = tempDir(t);
+  const binary = join(dir, 'copy.bin');
+  const dump = join(dir, 'dump.json');
+  const source = join(root, 'examples', 'copy.csv');
+  const asm = cli('asm', source, binary);
+  assert.equal(asm.status, 0, asm.stderr);
+  assert.match(asm.stdout.trim(), /^Размер файла: \d+ байт$/u);
+  const vm = cli('run', binary, dump, '110', '113');
+  assert.equal(vm.status, 0, vm.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(dump, 'utf8')),
+    { 110: 11, 111: 22, 112: 33, 113: 44 });
+});
+
+test('ошибочные диапазон и двоичный файл сохраняют дамп', (t) => {
+  const dir = tempDir(t);
+  const binary = join(dir, 'bad.bin');
+  const dump = join(dir, 'dump.json');
+  writeFileSync(binary, Buffer.from([13]));
+  writeFileSync(dump, 'previous');
+  for (const bounds of [['2', '1'], ['-1', '4'], ['5', 'five'], ['1', '2']]) {
+    const result = cli('run', binary, dump, ...bounds);
+    assert.equal(result.status, 1);
+    assert.equal(readFileSync(dump, 'utf8'), 'previous');
+  }
+});

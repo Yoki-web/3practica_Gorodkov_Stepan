@@ -21,4 +21,28 @@ function encode({ op, args }) {
   return bytes;
 }
 
-module.exports = { fields, operations, encode };
+function decode(memory, pc, end) {
+  const opcodeRange = 2 ** opcodeBits;
+  const code = memory.byteAt(pc) % opcodeRange;
+  const op = operations.find((item) => item.code === code);
+  if (!op) {
+    throw new Error(`Байт ${pc}: неизвестный код ${code}`);
+  }
+  if (pc + op.size > end) {
+    throw new Error(`Байт ${pc}: неполная команда ${op.name}`);
+  }
+  const bytes = Buffer.alloc(op.size);
+  for (const i of bytes.keys()) {
+    bytes[i] = memory.byteAt(pc + i);
+  }
+  let rest = Math.floor(bytes.readUIntLE(0, op.size) / opcodeRange);
+  const args = op.widths.map((width) => {
+    const range = 2 ** width;
+    const value = rest % range;
+    rest = Math.floor(rest / range);
+    return value;
+  });
+  return { op, args };
+}
+
+module.exports = { fields, operations, encode, decode };

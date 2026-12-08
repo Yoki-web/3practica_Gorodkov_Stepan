@@ -8,11 +8,14 @@ const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { parseCsv } = require('./assembler');
 const { encode } = require('./isa');
+const { execute } = require('./vm');
 
 const asmUsage = 'asm <source.csv> <program.bin> [--test]';
 const asmPaths = 2;
+const runUsage = 'run <program.bin> <dump.json> <first> <last>';
+const runArguments = 4;
 
-function saveResult(input, output, data) {
+function saveResult(input, output, chunks) {
   const target = statSync(output, { bigint: true, throwIfNoEntry: false });
   if (target) {
     const source = statSync(input, { bigint: true });
@@ -24,7 +27,9 @@ function saveResult(input, output, data) {
   const file = openSync(temp, 'wx');
   try {
     try {
-      writeFileSync(file, data);
+      for (const chunk of chunks) {
+        writeFileSync(file, chunk);
+      }
     } finally {
       closeSync(file);
     }
@@ -50,21 +55,48 @@ function assemble(args) {
   }
   const [input, output] = positionals;
   const commands = parseCsv(readFileSync(input, 'utf8')).map(encode);
-  const binary = Buffer.concat(commands);
-  saveResult(input, output, binary);
+  saveResult(input, output, commands);
   if (values.test) {
     for (const bytes of commands) {
       console.log(hexLine(bytes));
     }
   }
-  console.log(`Размер файла: ${binary.length} байт`);
+  const size = commands.reduce((total, bytes) => total + bytes.length, 0);
+  console.log(`Размер файла: ${size} байт`);
+}
+
+function address(text) {
+  const value = Number(text);
+  if (!/^\d+$/u.test(text) || !Number.isSafeInteger(value)) {
+    throw new Error(`Некорректный адрес: ${text}`);
+  }
+  return value;
+}
+
+function interpret(args) {
+  if (args.length !== runArguments) {
+    throw new Error(runUsage);
+  }
+  const [input, output, start, end] = args;
+  const first = address(start);
+  const last = address(end);
+  if (first > last) {
+    throw new Error('Начало диапазона больше конца');
+  }
+  const memory = execute(readFileSync(input));
+  saveResult(input, output, memory.dump(first, last));
+  console.log(`Дамп памяти ${first}–${last}: ${output}`);
 }
 
 function main([mode, ...args]) {
-  if (mode !== 'asm') {
-    throw new Error(asmUsage);
+  switch (mode) {
+    case 'asm':
+      return assemble(args);
+    case 'run':
+      return interpret(args);
+    default:
+      throw new Error(asmUsage + '\n' + runUsage);
   }
-  assemble(args);
 }
 
 try {
