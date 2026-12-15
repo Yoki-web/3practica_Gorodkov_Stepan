@@ -67,17 +67,35 @@ test('двоичный файл и JSON проходят через оба CLI',
     { 110: 11, 111: 22, 112: 33, 113: 44 });
 });
 
-test('ошибочные диапазон и двоичный файл сохраняют дамп', (t) => {
+test('интерпретатор проверяет границы диапазона', (t) => {
+  const dir = tempDir(t);
+  const binary = join(dir, 'load.bin');
+  const dump = join(dir, 'dump.json');
+  writeFileSync(binary, Buffer.from('ad9f020000', 'hex'));
+  writeFileSync(dump, 'previous');
+  const cases = [
+    ['2', '1', /Начало диапазона больше конца/u],
+    ['-1', '4', /Некорректный адрес/u],
+    ['5', 'five', /Некорректный адрес/u],
+  ];
+  for (const [first, last, message] of cases) {
+    const result = cli('run', binary, dump, first, last);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    assert.equal(readFileSync(dump, 'utf8'), 'previous');
+  }
+});
+
+test('неполная команда сохраняет предыдущий дамп', (t) => {
   const dir = tempDir(t);
   const binary = join(dir, 'bad.bin');
   const dump = join(dir, 'dump.json');
   writeFileSync(binary, Buffer.from([13]));
   writeFileSync(dump, 'previous');
-  for (const bounds of [['2', '1'], ['-1', '4'], ['5', 'five'], ['1', '2']]) {
-    const result = cli('run', binary, dump, ...bounds);
-    assert.equal(result.status, 1);
-    assert.equal(readFileSync(dump, 'utf8'), 'previous');
-  }
+  const result = cli('run', binary, dump, '1', '2');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /неполная команда LOADI/u);
+  assert.equal(readFileSync(dump, 'utf8'), 'previous');
 });
 
 const vectors = [

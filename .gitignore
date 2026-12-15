@@ -1,4 +1,7 @@
 *.bin
 /dump*.json
+*.tmp
+*.zip
 /node_modules/
 /.vscode/
+/.idea/
